@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # Was LATEXML_COMMIT (a Perl LaTeXML git SHA); now the oxide version. Defaults
     # to the pinned version so a missing env can't block boot -- keep in step with
     # LATEXML_OXIDE_VERSION in Dockerfile.ar5ivist_base, or override via the env.
-    LATEXML_OXIDE_VERSION: str = "0.7.6"
+    LATEXML_OXIDE_VERSION: str = "0.8.0"
 
     LATEXML_URL_BASE: str
     # latexml-oxide resource ceilings, env-overridable. Declared here (not just
@@ -27,11 +27,13 @@ class Settings(BaseSettings):
     # below the host RAM so oxide's --max-memory watchdog aborts gracefully first.
     LATEXML_MEM_LIMIT_BYTES: int = 6 * 1024**3
     LATEXML_TIMEOUT_SEC: int = 180
-    # Force oxide's subtree streaming OFF. 0.7.5 streams (spills completed subtrees
-    # to TMPDIR) by default, but on Cloud Run TMPDIR is tmpfs (in-RAM), so spilling
-    # consumes RAM and defeats the --max-memory watchdog. There is no oxide CLI flag
-    # for this, so the worker injects it into the conversion subprocess env -- the
-    # guarantee lives here, not only in the Cloud Run env var.
+    # Force oxide's subtree streaming OFF. Streaming spills completed subtrees to
+    # disk (0.7.x: on by default; 0.8.0: auto-activates for sources projected to
+    # exceed --max-memory), but on Cloud Run that disk is tmpfs (in-RAM), so
+    # spilling consumes RAM and defeats the --max-memory watchdog. The env var
+    # (= --streaming=false) also stops the auto-activation. The worker injects it
+    # into the conversion subprocess env -- the guarantee lives here, not only in
+    # the Cloud Run env var.
     LATEXML_STREAMING: str = "false"
 
     VIEW_SUB_BASE: str

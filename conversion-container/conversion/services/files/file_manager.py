@@ -99,10 +99,12 @@ class FileManager:
             return UngzippedFileObj(store_obj)
 
     def latexml_output_dir_name(self, payload: ConversionPayload) -> str:
-        return f"{self.local_conversion_store.prefix}{payload.name}/html/{payload.name}/"
+        return f"{self._upload_dir_name(payload)}{payload.name}/"
 
     def _upload_dir_name(self, payload: ConversionPayload) -> str:
-        return f"{self.local_conversion_store.prefix}{payload.name}/html/"
+        # A sibling of the source workdir, never inside it: everything in the output
+        # folder is published, so it must not overlap the author-controlled source tree.
+        return f"{self.local_conversion_store.prefix}{payload.name}.out/"
 
     def upload_latexml(self, payload: ConversionPayload) -> None:
         """
@@ -135,6 +137,7 @@ class FileManager:
 
     def clean_up_conversion(self, payload: ConversionPayload) -> None:
         shutil.rmtree(self.local_conversion_store.prefix + payload.name)
+        shutil.rmtree(self._upload_dir_name(payload), ignore_errors=True)
 
     def clean_up_publish(self, payload: PublishPayload) -> None:
         try:

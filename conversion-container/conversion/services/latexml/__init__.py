@@ -97,6 +97,8 @@ def latexml(payload: ConversionPayload, workdir: Path) -> LaTeXMLOutput:
     clean_up_stale_assets(TMPDIR, stale_asset_expiration_sec)
 
     output_dirname = get_file_manager().latexml_output_dir_name(payload)
+    # The whole folder is published: drop anything a previous, failed run left there.
+    shutil.rmtree(output_dirname, ignore_errors=True)
     output_path = f"{output_dirname}{payload.name}.html"
     log_path = f"{output_dirname}{LATEXML_LOG_FILE}"
 
@@ -111,12 +113,16 @@ def latexml(payload: ConversionPayload, workdir: Path) -> LaTeXMLOutput:
         # latexml-oxide ships built-in default CSS/JS; suppress them so the arXiv
         # ar5iv assets linked below are the only stylesheets/scripts referenced.
         "--nodefaultresources",
+        # oxide >= 0.8.0 keeps a SQLite image-name cache (LaTeXML-oxide.cache) in
+        # the destination folder, which we upload wholesale to the public bucket.
+        # Keep no cache: image names restart at x1 each run, as in 0.7.x.
+        "--nocache",
         f"--timeout={LATEXML_TIMEOUT_SEC}",
         # Native memory budget (MiB): the engine spills completed subtrees to
         # TMPDIR as it approaches the ceiling, then a watchdog aborts (exit 137)
         # at it. Replaces the previous external `prlimit --as` address-space cap.
         f"--max-memory={LATEXML_MEM_LIMIT_BYTES // 1024**2}",
-        f"--css={LATEXML_URL_BASE}/css/arxiv-html-papers-20260823.css",
+        f"--css={LATEXML_URL_BASE}/css/arxiv-html-papers-20261130.css",
         f"--javascript={LATEXML_URL_BASE}/js/arxiv-html-papers-20260131.js",
         f"--source={workdir}",
         f"--log={log_path}",
@@ -124,10 +130,19 @@ def latexml(payload: ConversionPayload, workdir: Path) -> LaTeXMLOutput:
     ]
     for preload in LATEXML_PRELOADS:
         latexml_config.append(f"--preload={preload}")
-    # Force streaming off via the subprocess env (oxide has no CLI flag for it); on
-    # Cloud Run's in-RAM TMPDIR, streaming's disk-spill defeats the --max-memory
-    # watchdog. See LATEXML_STREAMING in config.py.
-    latexml_env = {**os.environ, "LATEXML_STREAMING": str(current_app.config.get("LATEXML_STREAMING", "false"))}
+    # Force streaming off via the subprocess env; on Cloud Run's in-RAM TMPDIR,
+    # streaming's disk-spill defeats the --max-memory watchdog. See
+    # LATEXML_STREAMING in config.py.
+    #
+    # LATEXML_DISABLE_SHELL_ESCAPE: the release binary is built with runtime (Rhai)
+    # bindings, so a `<pkg>.sty.rhai` shipped in an untrusted source auto-loads, and
+    # its binding API can run external programs unless this is set (any value).
+    # oxide's docs/release/SAFETY.md makes it mandatory for untrusted input.
+    latexml_env = {
+        **os.environ,
+        "LATEXML_STREAMING": str(current_app.config.get("LATEXML_STREAMING", "false")),
+        "LATEXML_DISABLE_SHELL_ESCAPE": "1",
+    }
     try:
         completed_process = subprocess.run(
             latexml_config,

@@ -39,7 +39,21 @@ RUN set -ex && apt-get update -qq && apt-get install -qy \
 #
 # A hello-world smoke test fails the build if the binary cannot convert, so a
 # broken base image never ships (cf. the "fail the build" convention in-repo).
-ARG LATEXML_OXIDE_VERSION=0.7.6
+#
+# Since 0.8.0 the bundled LaTeX formats only match the exact TeX Live tree they
+# were built from (an install-tl tree, not Ubuntu's texlive packages), so the
+# first conversion builds one (~8 s, outside --timeout). The smoke test does that
+# build here, into a fixed path baked into the image, so no Cloud Run instance
+# rebuilds it on its first conversion. Its second conversion fails the build if
+# the baked format would not be reused.
+#
+# LATEXML_DISABLE_SHELL_ESCAPE: the release binary loads runtime (Rhai) bindings,
+# including a `<pkg>.sty.rhai` shipped in an untrusted source; this stops such a
+# binding from running programs (docs/release/SAFETY.md). The worker also sets it
+# on its conversion subprocess.
+ENV LATEXML_FORMAT_CACHE=/usr/local/share/latexml-oxide/formats
+ENV LATEXML_DISABLE_SHELL_ESCAPE=1
+ARG LATEXML_OXIDE_VERSION=0.8.0
 RUN set -ex && apt-get update -qq \
   && apt-get install -qy --no-install-recommends curl ca-certificates \
   && curl -fsSL -o /tmp/latexml-oxide.deb \
@@ -48,9 +62,12 @@ RUN set -ex && apt-get update -qq \
   && rm -f /tmp/latexml-oxide.deb \
   && latexml_oxide --version \
   && printf '\\documentclass{article}\\begin{document}oxide-ok\\end{document}\n' > /tmp/hello.tex \
-  && latexml_oxide --dest=/tmp/hello.html /tmp/hello.tex \
+  && latexml_oxide --nocache --dest=/tmp/hello.html /tmp/hello.tex \
   && grep -q 'oxide-ok' /tmp/hello.html \
-  && rm -f /tmp/hello.tex /tmp/hello.html
+  && test -n "$(ls -A "$LATEXML_FORMAT_CACHE")" \
+  && latexml_oxide --nocache --dest=/tmp/hello.html /tmp/hello.tex > /tmp/hello.out 2>&1 \
+  && grep -q "from ${LATEXML_FORMAT_CACHE}/" /tmp/hello.out \
+  && rm -f /tmp/hello.tex /tmp/hello.html /tmp/hello.out
 
 # Enable imagemagick policy permissions for work with arXiv PDF/EPS files
 RUN perl -pi.bak -e 's/rights="none" pattern="([XE]?PS\d?|PDF)"/rights="read|write" pattern="$1"/g' /etc/ImageMagick-6/policy.xml

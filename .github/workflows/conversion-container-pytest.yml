@@ -16,7 +16,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      LATEXML_OXIDE_VERSION: "0.7.6"
+      LATEXML_OXIDE_VERSION: "0.8.0"
       TMPDIR: /tmp
     steps:
       - name: Install latexml-oxide
@@ -36,6 +36,13 @@ jobs:
             "https://github.com/dginev/latexml-oxide/releases/download/${LATEXML_OXIDE_VERSION}/latexml-oxide_${LATEXML_OXIDE_VERSION}-1_amd64.deb"
           sudo apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends /tmp/latexml-oxide.deb
           latexml_oxide --version
+          # oxide >= 0.8.0 builds its LaTeX format on the first conversion against a
+          # distro TeX tree (~8 s, cached under ~/.cache). Pay that once here, so it
+          # does not eat into the tests' short conversion timeouts.
+          cd "$RUNNER_TEMP"
+          printf '\\documentclass{article}\\begin{document}oxide-ok\\end{document}\n' > hello.tex
+          latexml_oxide --nocache --dest=hello.html hello.tex
+          grep -q oxide-ok hello.html
 
       - uses: actions/checkout@v3
       - name: Set up Python

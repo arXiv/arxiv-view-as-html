@@ -105,9 +105,13 @@ def test_latexml_forces_streaming_off_in_subprocess_env(
 
     assert captured["env"] is not None
     assert captured["env"]["LATEXML_STREAMING"] == "false"
+    # Untrusted sources: a shipped .rhai binding must not be able to run programs.
+    assert captured["env"].get("LATEXML_DISABLE_SHELL_ESCAPE")
     assert captured["cmd"][0] == "latexml_oxide"
     assert any(a.startswith("--max-memory=") for a in captured["cmd"])
     assert "--nodefaultresources" in captured["cmd"]
+    # No LaTeXML-oxide.cache in the destination folder we upload.
+    assert "--nocache" in captured["cmd"]
 
 
 @pytest.mark.call_latexml_tests

@@ -21,7 +21,7 @@ from .exceptions import AuthError, DeletedError, UnauthorizedError
 
 from .scaffold_response import send_file_with_scaffold, submission_scaffold_metadata
 
-blueprint = Blueprint('routes', __name__, '')
+blueprint = Blueprint('routes', __name__)
 
 def _get_google_auth () -> Tuple[Credentials, str, Client]:
     credentials, project_id = google.auth.default()
@@ -72,6 +72,8 @@ def get (submission_id: int):
 @blueprint.route('/<int:submission_id>/<path:path>', methods=['GET'])
 @cross_origin(supports_credentials=True)
 def get_static (submission_id: int, path: str):
+    authorize(submission_id)
+
     SITES_DIR = current_app.config['SITES_DIR']
 
     dir = os.path.join(
